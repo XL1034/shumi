@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 
-test('bootstrap rotates before setup, accepts one administrator and preserves login across graceful restarts', { timeout: 20000 }, async t => {
+test('initial setup accepts exactly one administrator without a token and preserves login across graceful restarts', { timeout: 20000 }, async t => {
   const dir = await mkdtemp('/tmp/shumi-lifecycle-');
   await mkdir(dir + '/music');
   const reservation = createServer();
@@ -29,43 +29,35 @@ test('bootstrap rotates before setup, accepts one administrator and preserves lo
     output = '';
     child = spawn(process.execPath, [new URL('../dist/cli.js', import.meta.url).pathname], {
       env: { ...process.env, SHUMI_HOST: '127.0.0.1', SHUMI_PORT: String(port), SHUMI_DATA_DIR: dir + '/data', SHUMI_MUSIC_ROOTS: dir + '/music' },
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
+    child.stderr.on('data', data => { output += data; });
     child.stdout.on('data', data => { output += data; });
     for (let i = 0; i < 250 && !output.includes('shumi listening'); i++) await delay(10);
     assert.ok(output.includes('shumi listening'), 'server started');
-    return output.match(/Shumi bootstrap token: ([a-f0-9]{64})/)?.[1];
   }
   async function stop(signal) {
     const exited = once(child, 'exit');
     child.kill(signal);
     child.kill(signal);
     assert.deepEqual(await exited, [0, null]);
+    assert.doesNotMatch(output, /bootstrap token|setup token|\b[a-f0-9]{64}\b/i);
     assert.equal(output.split('Shumi stopped').length, 2);
   }
   const credentials = { username: 'operator', password: 'fixture-password' };
   const request = (route, body) => fetch(`http://127.0.0.1:${port}/api/auth/${route}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
-  const first = await start();
-  assert.ok(first);
-  await stop('SIGINT');
-  const current = await start();
-  assert.ok(current && first !== current);
-  for (const token of [undefined, 'incorrect', first]) {
-    const denied = await request('bootstrap', { ...credentials, bootstrapToken: token });
-    assert.equal(denied.status, 403);
-    assert.equal((await denied.text()).includes(current), false);
-  }
-  const body = { ...credentials, bootstrapToken: current };
-  const attempts = await Promise.all([request('bootstrap', body), request('bootstrap', { ...body, username: 'second' })]);
+  await start();
+  const attempts = await Promise.all([request('bootstrap', credentials), request('bootstrap', { ...credentials, username: 'second' })]);
   assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
-  assert.equal((await request('bootstrap', body)).status, 409);
+  assert.equal((await request('bootstrap', credentials)).status, 409);
   await stop('SIGTERM');
-  assert.equal(await start(), undefined);
+  await start();
+  assert.equal((await request('bootstrap', credentials)).status, 409);
   const username = attempts[0].status === 200 ? credentials.username : 'second';
   assert.equal((await request('login', { ...credentials, username })).status, 200);
-  await stop('SIGTERM');
+  await stop('SIGINT');
   const db = new DatabaseSync(dir + '/data/library.sqlite', { readOnly: true });
   try {
     assert.equal(db.prepare('SELECT count(*) n FROM users WHERE is_admin=1').get().n, 1);

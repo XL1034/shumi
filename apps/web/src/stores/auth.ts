@@ -24,12 +24,6 @@ interface LoginRequest {
   password: string;
 }
 
-interface BootstrapAuthRequest {
-  bootstrapToken: string;
-  username: string;
-  password: string;
-}
-
 interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
@@ -90,10 +84,10 @@ export const useAuthStore = defineStore('auth', () => {
     return applyStatus(response.data);
   }
 
-  async function bootstrap(username: string, password: string, bootstrapToken: string): Promise<AuthStatusResponse> {
-    const response = await api.post<AuthStatusResponse, { data: AuthStatusResponse }, BootstrapAuthRequest>(
+  async function bootstrap(username: string, password: string): Promise<AuthStatusResponse> {
+    const response = await api.post<AuthStatusResponse, { data: AuthStatusResponse }, LoginRequest>(
       '/auth/bootstrap',
-      { username, password, bootstrapToken },
+      { username, password },
     );
 
     return applyStatus(response.data);

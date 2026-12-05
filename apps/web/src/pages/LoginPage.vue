@@ -13,6 +13,7 @@
           dense
           autocomplete="username"
           :label="t('auth.usernameLabel')"
+          hide-bottom-space
           :hint="configured ? undefined : t('auth.usernameHint')"
           required
         />
@@ -24,19 +25,9 @@
           type="password"
           :autocomplete="configured ? 'current-password' : 'new-password'"
           :label="t('auth.passwordLabel')"
+          hide-bottom-space
           :hint="configured ? undefined : t('auth.passwordHint')"
           required
-        />
-
-        <q-input
-          v-if="!configured"
-          v-model.trim="bootstrapToken"
-          hide-bottom-space
-          type="password"
-          autocomplete="off"
-          outlined dense required
-          :label="t('auth.bootstrapToken')"
-          :hint="t('auth.bootstrapHint')"
         />
 
         <p v-if="errorMessage" role="alert" class="login-page__error">{{ errorMessage }}</p>
@@ -69,7 +60,6 @@ const { t } = useI18n();
 
 const username = ref('');
 const password = ref('');
-const bootstrapToken = ref('');
 const errorMessage = ref('');
 const submitting = ref(false);
 const configured = computed(() => auth.configured);
@@ -113,8 +103,7 @@ async function submit(): Promise<void> {
     if (configured.value) {
       await auth.login(normalizedUsername, normalizedPassword);
     } else {
-      await auth.bootstrap(normalizedUsername, normalizedPassword, bootstrapToken.value);
-      bootstrapToken.value = '';
+      await auth.bootstrap(normalizedUsername, normalizedPassword);
     }
 
     username.value = '';

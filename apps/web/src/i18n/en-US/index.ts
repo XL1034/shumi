@@ -35,8 +35,6 @@ export default {
     eyebrow: 'Secure access',
     loginTitle: 'Sign in',
     loginSubtitle: 'Enter the instance password to open your player.',
-    bootstrapToken: 'Setup token',
-    bootstrapHint: 'Copy the token from the server console or docker compose logs shumi.',
     setupTitle: 'Administrator setup',
     setupSubtitle: 'Create the first password for this shumi instance.',
     usernameLabel: 'Username',

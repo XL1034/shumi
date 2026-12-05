@@ -32,8 +32,6 @@ export default {
     eyebrow: 'Защищённый доступ',
     loginTitle: 'Вход',
     loginSubtitle: 'Введи пароль инстанса, чтобы открыть плеер.',
-    bootstrapToken: 'Токен настройки',
-    bootstrapHint: 'Скопируйте токен из консоли сервера или вывода docker compose logs shumi.',
     setupTitle: 'Первый администратор',
     setupSubtitle: 'Создай первый пароль для этого экземпляра shumi.',
     usernameLabel: 'Пользователь',

@@ -12,7 +12,7 @@ echo 'MUSIC_DIR=/absolute/path/to/music' > .env
 docker compose up -d
 ```
 
-Set `MUSIC_DIR` to your own directory. UID 1000 needs read access to music and traversal access to its directories. Open `http://localhost:1034`, enter the setup token from `docker compose logs shumi`, create your administrator account and open Folders to play a track.
+Set `MUSIC_DIR` to your own directory. UID 1000 needs read access to music and traversal access to its directories. Open `http://localhost:1034`, create your administrator account and open Folders to play a track. Complete initial setup before allowing access from an untrusted network.
 
 Compose pulls `ghcr.io/xl1034/shumi:latest` by default. To pin 1.1.0, use the Compose file from the [v1.1.0 release](https://github.com/XL1034/shumi/releases/tag/v1.1.0) and add `SHUMI_IMAGE=ghcr.io/xl1034/shumi:1.1.0` to your `.env`. For a local source build, run `docker build -t shumi:local .` and set `SHUMI_IMAGE=shumi:local`. [Source repository](https://github.com/XL1034/shumi) · [Container package](https://github.com/XL1034/shumi/pkgs/container/shumi) · [Distribution and release channels](docs/distribution/README.md)
 
@@ -126,8 +126,6 @@ Run the built server locally:
 ```bash
 yarn start
 ```
-
-On a new installation, find the one-time setup token in the server console. Restarting before setup generates a new token. After the first administrator is created, ordinary sign-in requires only the username and password. Treat access to the console and container logs as administrative access.
 
 The CLI listens on port `1034` and binds the server to `0.0.0.0` by default.
 

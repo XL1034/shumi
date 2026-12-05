@@ -3,7 +3,6 @@
  * Регистрация (bootstrap), вход, выход, смена пароля, CRUD пользователей.
  */
 
-import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { LibraryActionResponse } from "@shumi/shared";
 import type { LibraryIndexService } from "../../library/index.js";
@@ -11,7 +10,6 @@ import { createPasswordHash, createSalt, type AuthContext } from "../auth.js";
 import { validatePasswordStrength, verifyPassword } from "../auth-helpers.js";
 import type {
   AuthStatusResponse,
-  BootstrapAuthRequest,
   ChangePasswordRequest,
   CreateUserRequest,
   LoginRequest,
@@ -26,9 +24,6 @@ interface RegisterAuthRoutesOptions {
 }
 
 export function registerAuthRoutes({ app, libraryIndex, auth }: RegisterAuthRoutesOptions): void {
-  let bootstrapToken = libraryIndex.getUserCount() === 0 ? randomBytes(32).toString("hex") : null;
-  if (bootstrapToken) console.info(`Shumi bootstrap token: ${bootstrapToken}`);
-
   // Статус аутентификации (используется при загрузке приложения)
   app.get("/api/auth/status", async (request): Promise<AuthStatusResponse> =>
     auth.buildAuthStatus(request),
@@ -41,19 +36,12 @@ export function registerAuthRoutes({ app, libraryIndex, auth }: RegisterAuthRout
   app.post(
     "/api/auth/bootstrap",
     async (
-      request: FastifyRequest<{ Body: BootstrapAuthRequest }>,
+      request: FastifyRequest<{ Body: LoginRequest }>,
       reply,
     ): Promise<AuthStatusResponse | { error: string }> => {
       if (libraryIndex.getUserCount() > 0) {
         reply.code(409);
         return { error: "Authentication is already configured" };
-      }
-
-      const supplied = request.body?.bootstrapToken;
-      if (!bootstrapToken || typeof supplied !== "string" || supplied.length !== 64 || !/^[a-f0-9]{64}$/.test(supplied)
-          || !timingSafeEqual(Buffer.from(bootstrapToken), Buffer.from(supplied))) {
-        reply.code(403);
-        return { error: "Invalid bootstrap token" };
       }
 
       const username = request.body?.username?.trim();
@@ -72,7 +60,6 @@ export function registerAuthRoutes({ app, libraryIndex, auth }: RegisterAuthRout
 
       const salt = createSalt();
       const user = libraryIndex.bootstrapAdmin(username, createPasswordHash(password!, salt), salt);
-      bootstrapToken = null;
       if (!user) {
         reply.code(409);
         return { error: "Authentication is already configured" };

@@ -33,12 +33,6 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface BootstrapAuthRequest {
-  bootstrapToken: string;
-  username: string;
-  password: string;
-}
-
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
