@@ -1,5 +1,14 @@
 # AGENTS.md
 
+## Git Workflow
+
+These rules are mandatory for every development task and session.
+
+- Before starting any task, check the current branch with `git status --short --branch`. Switch to `ci` before making changes.
+- Use `ci` as the working branch for all development, including fixes, features and documentation. Agents may create local commits on `ci`. Push to `ci` only when explicitly instructed by the project owner.
+- Never commit directly to `main`, merge `ci` into `main`, or push to `main` on your own. The project owner alone promotes changes to `main`.
+- Never create or publish release tags on your own. The project owner alone initiates stable releases.
+
 ## Project Intent
 
 `shumi` is a self-hosted music player with a web UI.
