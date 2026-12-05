@@ -25,4 +25,4 @@ apps/server/test
 !THIRD-PARTY-SOURCES.md
 !docs/
 !docs/distribution/
-!docs/distribution/**
+!docs/distribution/debian-sources.tsv

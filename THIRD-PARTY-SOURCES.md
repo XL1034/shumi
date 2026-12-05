@@ -1,27 +1,13 @@
 # Исходники сторонних компонентов Shumi Server 1.1.0
 
-Материалы относятся к серверной поставке Linux/amd64, включая веб-приложение. Инвентаризация составлена для кандидата с локальным image ID `sha256:e33ef9196f81875e7bb5d10f71a46e4babb1e3f0a365803a18c6332f9230118e`. При публичном выпуске указатель и предложение ниже сопровождают загрузку образа.
+Серверная поставка Linux/amd64 включает веб-приложение и Google Distroless Node.js 24 на Debian 13. Digest базового образа закреплён в [Dockerfile](Dockerfile). Подготовленный для конечного образа [SBOM CycloneDX](docs/distribution/shumi-1.1.0-linux-amd64.cdx.json) распространяется рядом с образом. При публичном выпуске этот документ и SBOM должны быть доступны со страницы загрузки.
 
-- [Лицензии и copyright notices](apps/web/public/THIRD-PARTY-NOTICES.txt) также доступны в работающем Shumi по `/THIRD-PARTY-NOTICES.txt`. Документы Debian находятся в `/usr/share/doc/*/copyright` и `/usr/share/common-licenses`.
-- [SBOM CycloneDX для Linux/amd64](docs/distribution/shumi-1.1.0-linux-amd64.cdx.json) идентифицирует компоненты образа. [Индекс Debian Snapshot](docs/distribution/debian-sources.tsv) указывает точные версии всех 63 исходных пакетов, включая security updates. Для получения Debian-пакета скачайте на странице версии файл `.dsc` и файлы из его раздела `Checksums-Sha256`. Так доступны исходники с патчами Debian, в том числе Berkeley DB и поставляемых системных программ, использующих её.
-- Исходные версии инструментов среды исполнения: [Node 24.23.0 с включёнными библиотеками](https://nodejs.org/dist/v24.23.0/node-v24.23.0.tar.xz), [npm 11.21.3](https://github.com/npm/cli/tree/v11.21.3), [Yarn 1.22.22](https://github.com/yarnpkg/yarn/tree/v1.22.22).
+- Уведомления приложения доступны по пути `/THIRD-PARTY-NOTICES.txt`. Бинарный файл Node.js и встроенные библиотеки сопровождаются `/nodejs/LICENSE`. [Уведомления](apps/web/public/THIRD-PARTY-NOTICES.txt) · [Исходники Node.js 24.23.0](https://nodejs.org/dist/v24.23.0/node-v24.23.0.tar.xz)
+- [Индекс Debian Snapshot](docs/distribution/debian-sources.tsv) указывает точные версии десяти исходных пакетов для четырнадцати установленных бинарных пакетов. Для получения исходников с изменениями Debian скачайте файл `.dsc` нужной версии и файлы из его раздела `Checksums-Sha256`. Копия индекса в образе находится в `/app/docs/distribution/debian-sources.tsv`.
+- Условия отдельных файлов указаны в `/usr/share/doc/*/copyright`, общие тексты лицензий — в `/usr/share/common-licenses`. Для библиотек GCC применяется документация `gcc-14-base/copyright`, включая GCC Runtime Library Exception. Для glibc сохраняются условия LGPL и уведомления включённых компонентов, для OpenSSL — Apache-2.0 и уведомления, для сертификатов Mozilla — MPL-2.0. Сохраняйте документы и уведомления при дальнейшем распространении.
 - Исходная форма flac-tagger 1.0.8 с оригинальным LICENSE.md доступна по `/third-party/flac-tagger-1.0.8.tar.gz` в работающем Shumi. Сохранены условие об AI/ML и ссылка на MPL 2.0 для остальных целей. Для imageinfo 1.0.4 и демонстрационной записи указаны отдельные основания CC0. [Архив flac-tagger](apps/web/public/third-party/flac-tagger-1.0.8.tar.gz) · [Исходный тег](https://github.com/the1812/flac-tagger/tree/v1.0.8) · [Посвящение imageinfo](https://github.com/NorgannasAddOns/node-imageinfo/commit/146e6487f718fbaa87f64dc0278048f69e597996) · [Происхождение демозаписи](assets/demo/LICENSE.md)
 
-## Исходники библиотек из того же места распространения
-
-| Исходный пакет Debian | Основание | Размер файлов с .dsc |
-|---|---|---:|
-| libseccomp 2.5.4-1+deb12u1 | Поставляемая libseccomp2, LGPL-2.1-only §4 | 658 849 байт |
-| e2fsprogs 1.47.0-2 | Поставляемая libext2fs2, отдельное аналогичное условие Library GPL 2.0 §4 | 9 728 379 байт |
-
-Для обеих библиотек подготовлен один файл `shumi-1.1.0-linux-amd64-lgpl-source.tar`. Размер с заголовками tar — **10 403 840 байт (9,92 МиБ)**, SHA-256 — `64b93cc38687cc7ad9f7ac311786eb9311c9569650ed9abc775cef8fd549c282`. Включены оба .dsc, оригинальные архивы, подписи и изменения Debian. Для сетевого выпуска предусмотрен отдельный тег источников в том же публичном OCI-репозитории, что и бинарный образ. Команда получения после публикации из пустого каталога:
-
-~~~sh
-oras pull "${SHUMI_REPOSITORY:?Укажите опубликованный репозиторий Shumi}":1.1.0-linux-amd64-lgpl-source
-sha256sum shumi-1.1.0-linux-amd64-lgpl-source.tar
-~~~
-
-Для компонентов, у которых правообладатели разрешили выбор поздней версии GPL/LGPL, сетевое предоставление через Debian Snapshot применяется при соблюдении GPLv3 §6(d), включая эквивалентный доступ и сохранение доступности точных исходников. При проблеме с загрузкой сообщите версию Shumi и имя пакета на [admin@shumi-player.ru](mailto:admin@shumi-player.ru). [GPLv3 §6](https://www.gnu.org/licenses/gpl-3.0.en.html#section6) · [LGPL 2.1 §4](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html) · [Library GPL 2.0 §4](https://www.gnu.org/licenses/old-licenses/lgpl-2.0.en.html)
+Для компонентов, у которых правообладатели разрешили выбор поздней версии GPL/LGPL, сетевое предоставление через Debian Snapshot применяется при соблюдении GPLv3 §6(d), включая эквивалентный доступ и сохранение доступности точных исходников. При проблеме с загрузкой сообщите версию Shumi и имя пакета на [admin@shumi-player.ru](mailto:admin@shumi-player.ru). [GPLv3 §6](https://www.gnu.org/licenses/gpl-3.0.en.html#section6)
 
 ## Письменное предложение по GPL версии 2
 

@@ -730,7 +730,7 @@ SOFTWARE.
 
 
 Server components
-The original npm distributions and their accompanying notices are also in /app/node_modules in the server image. Node and its bundled libraries are documented in /usr/local/LICENSE. Debian copyright files are in /usr/share/doc/<package>/copyright and shared license texts in /usr/share/common-licenses. The base image also contains its packaged npm and Yarn distributions.
+The original npm distributions and their accompanying notices are also in /app/node_modules in the server image. Node and its bundled libraries are documented in /nodejs/LICENSE. Debian copyright files are in /usr/share/doc/<package>/copyright and shared license texts in /usr/share/common-licenses. The runtime is Google Distroless Node.js 24 on Debian 13. The GCC runtime library notices and exceptions are in /usr/share/doc/gcc-14-base/copyright.
 
 @borewit/text-codec 0.2.2 / @borewit/text-codec/LICENSE.txt
 
@@ -3581,5 +3581,5 @@ is distributed alongside this file at /third-party/flac-tagger-1.0.8.tar.gz.
 Source release: https://github.com/the1812/flac-tagger/tree/v1.0.8
 Debian package copyright files are under /usr/share/doc in the image.
 See THIRD-PARTY-SOURCES.md accompanying the image download for the Debian
-Snapshot index, SBOM, same-repository LGPL sources and written GPLv2 offer.
+Snapshot index, release SBOM and written GPLv2 offer.
 Source requests: admin@shumi-player.ru
