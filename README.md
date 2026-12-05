@@ -4,9 +4,17 @@ Self-hosted music player with a web UI.
 
 ## Docker Compose
 
-For a local source build, run `docker build -t shumi:local .` and set `SHUMI_IMAGE=shumi:local` in the Compose .env file.
+Download the Compose file from the [latest stable release](https://github.com/XL1034/shumi/releases/latest/download/compose.yaml).
 
-Download compose.yaml from the matching release. Beside it, create a .env file containing `MUSIC_DIR=/absolute/path/to/music`. UID 1000 needs read access to music and traversal access to its directories. Run `docker compose up -d`, open `http://localhost:1034`, enter the setup token from `docker compose logs shumi` and create your administrator account, then open Folders and play a track.
+```sh
+curl -fLO https://github.com/XL1034/shumi/releases/latest/download/compose.yaml
+echo 'MUSIC_DIR=/absolute/path/to/music' > .env
+docker compose up -d
+```
+
+Set `MUSIC_DIR` to your own directory. UID 1000 needs read access to music and traversal access to its directories. Open `http://localhost:1034`, enter the setup token from `docker compose logs shumi`, create your administrator account and open Folders to play a track.
+
+Compose pulls `ghcr.io/xl1034/shumi:latest` by default. To pin 1.1.0, use the Compose file from the [v1.1.0 release](https://github.com/XL1034/shumi/releases/tag/v1.1.0) and add `SHUMI_IMAGE=ghcr.io/xl1034/shumi:1.1.0` to your `.env`. For a local source build, run `docker build -t shumi:local .` and set `SHUMI_IMAGE=shumi:local`. [Source repository](https://github.com/XL1034/shumi) · [Container package](https://github.com/XL1034/shumi/pkgs/container/shumi) · [Distribution and release channels](docs/distribution/README.md)
 
 For backups, run `docker compose stop`, archive the entire shumi-data volume and run `docker compose start`. To upgrade, replace compose.yaml in the same directory, run `docker compose pull` and then `docker compose up -d`. Keep the named volume when recreating the service.
 

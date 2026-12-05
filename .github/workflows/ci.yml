@@ -1,39 +1,127 @@
-name: Verify Shumi
+name: Shumi CI/CD
 
 on:
-  push:
   pull_request:
-    types: [opened, synchronize, reopened]
-  workflow_dispatch: {}
+  push:
+    branches: [ci, main]
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
 
 concurrency:
-  group: shumi-${{ github.ref }}
+  group: shumi-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/xl1034/shumi
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    container: node:24-bookworm
+    outputs:
+      tags: ${{ steps.version.outputs.tags }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify Yarn
-        run: yarn --version
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-      - name: Build shared types
-        run: yarn workspace @shumi/shared build
-      - name: Lint
-        run: yarn lint
-      - name: Typecheck
-        run: yarn typecheck
-      - name: Server tests
-        run: yarn workspace @shumi/server test
-      - name: Build
-        run: yarn build
+        with:
+          persist-credentials: false
+      - id: version
+        run: bash .github/scripts/image-version.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: corepack enable && yarn install --frozen-lockfile
+      - run: yarn workspace @shumi/shared build
+      - run: yarn lint
+      - run: yarn typecheck
+      - run: yarn test
+      - name: Build linux/amd64 image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker build --platform linux/amd64 -t shumi:checked \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.licenses=MIT .
+      - run: bash .github/scripts/smoke.sh shumi:checked
+      - run: docker save -o "$RUNNER_TEMP/image.tar" shumi:checked
+      - name: Report vulnerabilities
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" aquasec/trivy:0.69.3 \
+            image --input /image.tar --scanners vuln --exit-code 0
+      - name: Prepare stable release assets
+        if: contains(steps.version.outputs.tags, 'latest')
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p release
+          docker run --rm --tmpfs /tmp:mode=1777 -e HOME=/tmp --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/image.tar:/image.tar:ro" anchore/syft:v1.55.0 \
+            docker-archive:/image.tar --source-name "$IMAGE" --source-version "$VERSION" \
+            -o cyclonedx-json > "release/shumi-$VERSION-linux-amd64.cdx.json"
+          cp compose.yaml LICENSE THIRD-PARTY-SOURCES.md apps/web/public/THIRD-PARTY-NOTICES.txt \
+            docs/distribution/debian-sources.tsv apps/web/public/third-party/*.tar.gz release/
+          cp assets/demo/LICENSE.md release/demo-audio-LICENSE.md
+          awk -v heading="## $VERSION" '/^## / { if (found) exit; found=($0 == heading); next } found' \
+            CHANGELOG.md > release/notes.md
+          grep -q '[^[:space:]]' release/notes.md
+      - uses: actions/upload-artifact@v4
+        if: contains(steps.version.outputs.tags, 'latest')
+        with:
+          name: release-assets
+          path: release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: checked-image
+          path: ${{ runner.temp }}/image.tar
+          compression-level: 0
+          retention-days: 1
 
-  image:
+  publish:
+    needs: verify
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      packages: write
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t shumi:ci .
-      - run: docker run --rm --entrypoint sh shumi:ci -c 'test -s /app/LICENSE && test -s /app/dist/apps/web/index.html'
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-image
+      - name: Push checked image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.verify.outputs.tags }}
+        run: |
+          docker load -i image.tar
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in $TAGS; do
+            docker tag shumi:checked "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+
+  release:
+    needs: [verify, publish]
+    if: contains(needs.verify.outputs.tags, 'latest')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mv release/notes.md "$RUNNER_TEMP/notes.md"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+              --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file "$RUNNER_TEMP/notes.md"

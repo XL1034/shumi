@@ -1,6 +1,6 @@
 services:
   shumi:
-    image: ${SHUMI_IMAGE:-xl1034/shumi:1.1.0}
+    image: ${SHUMI_IMAGE:-ghcr.io/xl1034/shumi:latest}
     ports:
       - "1034:1034"
     volumes:

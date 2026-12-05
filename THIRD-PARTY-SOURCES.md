@@ -1,6 +1,6 @@
 # Исходники сторонних компонентов Shumi Server 1.1.0
 
-Серверная поставка Linux/amd64 включает веб-приложение и Google Distroless Node.js 24 на Debian 13. Digest базового образа закреплён в [Dockerfile](Dockerfile). Подготовленный для конечного образа [SBOM CycloneDX](docs/distribution/shumi-1.1.0-linux-amd64.cdx.json) распространяется рядом с образом. При публичном выпуске этот документ и SBOM должны быть доступны со страницы загрузки.
+Серверная поставка Linux/amd64 включает веб-приложение и Google Distroless Node.js 24 на Debian 13. Digest базового образа закреплён в [Dockerfile](Dockerfile). Для опубликованного тега скачайте SBOM CycloneDX из вложений соответствующего [GitHub Release](https://github.com/XL1034/shumi/releases). Он сформирован из проверенного образа `ghcr.io/xl1034/shumi` до публикации этого образа. К выпуску также приложены уведомления, индекс исходников и это письменное предложение.
 
 - Уведомления приложения доступны по пути `/THIRD-PARTY-NOTICES.txt`. Бинарный файл Node.js и встроенные библиотеки сопровождаются `/nodejs/LICENSE`. [Уведомления](apps/web/public/THIRD-PARTY-NOTICES.txt) · [Исходники Node.js 24.23.0](https://nodejs.org/dist/v24.23.0/node-v24.23.0.tar.xz)
 - [Индекс Debian Snapshot](docs/distribution/debian-sources.tsv) указывает точные версии десяти исходных пакетов для четырнадцати установленных бинарных пакетов. Для получения исходников с изменениями Debian скачайте файл `.dsc` нужной версии и файлы из его раздела `Checksums-Sha256`. Копия индекса в образе находится в `/app/docs/distribution/debian-sources.tsv`.
