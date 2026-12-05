@@ -31,6 +31,7 @@
         <q-input
           v-if="!configured"
           v-model.trim="bootstrapToken"
+          hide-bottom-space
           type="password"
           autocomplete="off"
           outlined dense required
