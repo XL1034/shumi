@@ -1,0 +1,34 @@
+{
+  "name": "@shumi/server",
+  "version": "1.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "dist/index.js",
+  "bin": {
+    "shumi": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "yarn build && node --enable-source-maps dist/cli.js",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "yarn build && node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/static": "^9.1.1",
+    "@shumi/shared": "1.1.0",
+    "fastify": "5.12.6",
+    "flac-tagger": "^1.0.7",
+    "music-metadata": "11.16.0",
+    "node-id3": "^0.2.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.2"
+  }
+}

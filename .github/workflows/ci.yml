@@ -1,0 +1,39 @@
+name: Verify Shumi
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch: {}
+
+concurrency:
+  group: shumi-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    container: node:24-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Yarn
+        run: yarn --version
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+      - name: Build shared types
+        run: yarn workspace @shumi/shared build
+      - name: Lint
+        run: yarn lint
+      - name: Typecheck
+        run: yarn typecheck
+      - name: Server tests
+        run: yarn workspace @shumi/server test
+      - name: Build
+        run: yarn build
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t shumi:ci .
+      - run: docker run --rm --entrypoint sh shumi:ci -c 'test -s /app/LICENSE && test -s /app/dist/apps/web/index.html'

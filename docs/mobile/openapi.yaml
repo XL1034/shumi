@@ -1,0 +1,2890 @@
+openapi: 3.1.0
+info:
+  title: Shumi mobile API
+  version: 1.0.0
+  description: Versioned, additive mobile API with immutable context pages, private media and device-scoped playback.
+    Authentication uses the existing /api/auth routes documented below. Confirmed revocation returns HTTP 403 with
+    code ACCESS_REVOKED and details containing serverInstanceId, userId, scope (session/device/account/tracks),
+    monotonic revision, revokedAt, reason and required scope-specific deviceId/trackIds. Session scope requires
+    sign-in only; account/device scope clears the affected profile and tracks scope clears only listed resources.
+    Unknown/expired credentials without a stored revocation return SESSION_EXPIRED (401). Arbitrary proxy errors
+    are never proof of revocation.
+servers:
+- url: /api/mobile/v1
+security:
+- session: []
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: shumi_session
+  schemas:
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      - retryable
+      - requestId
+      properties:
+        code:
+          type: string
+        error:
+          type: string
+        message:
+          type: string
+        retryable:
+          type: boolean
+        requestId:
+          type: string
+        details:
+          type: object
+          description: Conflict/currentRevision data, or the authenticated AccessRevocation envelope for ACCESS_REVOKED.
+    CollectionMutation:
+      type: object
+      required:
+      - operationId
+      - baseRevision
+      - action
+      properties:
+        operationId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        baseRevision:
+          type: integer
+          minimum: 0
+        clientCollectionId:
+          type: string
+          description: Required for create; echoed with the server mapping.
+        action:
+          enum:
+          - create
+          - rename
+          - delete
+          - add
+          - remove
+          - reorder
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        trackIds:
+          type: array
+          maxItems: 100000
+          items:
+            type: string
+    Track:
+      type: object
+      required:
+      - trackId
+      - title
+      - artist
+      - album
+      - name
+      - path
+      - durationLabel
+      - supported
+      properties:
+        trackId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        title:
+          type: string
+        artist:
+          type:
+          - string
+          - 'null'
+        album:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+        path:
+          type: string
+        durationLabel:
+          type:
+          - string
+          - 'null'
+        supported:
+          type: boolean
+    ContextEntry:
+      allOf:
+      - $ref: '#/components/schemas/Track'
+      - type: object
+        required:
+        - entryId
+        - order
+        properties:
+          entryId:
+            type: string
+            minLength: 1
+            maxLength: 100
+            pattern: ^[a-zA-Z0-9_-]+$
+          order:
+            type: integer
+            minimum: 0
+    CollectionEntry:
+      allOf:
+      - $ref: '#/components/schemas/Track'
+      - type: object
+        required:
+        - entryId
+        properties:
+          entryId:
+            type: string
+            minLength: 1
+            maxLength: 100
+            pattern: ^[a-zA-Z0-9_-]+$
+    ContextPage:
+      type: object
+      required:
+      - snapshotId
+      - revision
+      - entryCount
+      - entries
+      - nextCursor
+      properties:
+        snapshotId:
+          type: string
+          format: uuid
+        revision:
+          type: string
+          format: uuid
+        entryCount:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContextEntry'
+          maxItems: 200
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    Folder:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        name:
+          type: string
+    FolderPage:
+      description: Without limit/cursor only folders is returned for development-client compatibility; paged calls
+        include every header field.
+      oneOf:
+      - type: object
+        required:
+        - snapshotId
+        - revision
+        - entryCount
+        - nextCursor
+        - folders
+        properties:
+          snapshotId:
+            type: string
+            format: uuid
+          revision:
+            type: string
+            format: uuid
+          entryCount:
+            type: integer
+            minimum: 0
+            maximum: 100000
+          nextCursor:
+            type:
+            - string
+            - 'null'
+          folders:
+            type: array
+            items:
+              $ref: '#/components/schemas/Folder'
+      - type: object
+        required:
+        - folders
+        properties:
+          folders:
+            type: array
+            items:
+              $ref: '#/components/schemas/Folder'
+        additionalProperties: false
+    CollectionSummary:
+      type: object
+      required:
+      - id
+      - name
+      - trackCount
+      - updatedAt
+      - systemKey
+      - revision
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        trackCount:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+        systemKey:
+          type:
+          - string
+          - 'null'
+        revision:
+          type: integer
+          minimum: 0
+    Collection:
+      allOf:
+      - $ref: '#/components/schemas/CollectionSummary'
+      - type: object
+        required:
+        - tracks
+        properties:
+          tracks:
+            type: array
+            items:
+              $ref: '#/components/schemas/CollectionEntry'
+    CollectionPage:
+      description: Paged requests freeze the header revision and entries together; collection.tracks is the current
+        page and trackCount is the complete collection count.
+      oneOf:
+      - type: object
+        required:
+        - snapshotId
+        - revision
+        - entryCount
+        - nextCursor
+        - collection
+        properties:
+          snapshotId:
+            type: string
+            format: uuid
+          revision:
+            type: string
+            format: uuid
+          entryCount:
+            type: integer
+            minimum: 0
+            maximum: 100000
+          nextCursor:
+            type:
+            - string
+            - 'null'
+          collection:
+            $ref: '#/components/schemas/Collection'
+      - type: object
+        required:
+        - collection
+        properties:
+          collection:
+            $ref: '#/components/schemas/Collection'
+        additionalProperties: false
+    CollectionSummaries:
+      description: Paged response, or the legacy unpaged development response when limit/cursor are omitted.
+      oneOf:
+      - type: object
+        required:
+        - snapshotId
+        - revision
+        - entryCount
+        - nextCursor
+        - collections
+        properties:
+          snapshotId:
+            type: string
+            format: uuid
+          revision:
+            type: string
+            format: uuid
+          entryCount:
+            type: integer
+            minimum: 0
+            maximum: 100000
+          nextCursor:
+            type:
+            - string
+            - 'null'
+          collections:
+            type: array
+            items:
+              $ref: '#/components/schemas/CollectionSummary'
+      - type: object
+        required:
+        - collections
+        properties:
+          collections:
+            type: array
+            items:
+              $ref: '#/components/schemas/CollectionSummary'
+        additionalProperties: false
+    CollectionMutationResult:
+      type: object
+      required:
+      - collection
+      - deleted
+      properties:
+        collection:
+          anyOf:
+          - $ref: '#/components/schemas/Collection'
+          - type: 'null'
+        deleted:
+          type: boolean
+        clientCollectionId:
+          type: string
+        revision:
+          type: integer
+          minimum: 0
+    CollectionEdit:
+      type: object
+      required:
+      - operationId
+      - baseRevision
+      properties:
+        operationId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        baseRevision:
+          type: integer
+          minimum: 0
+        trackIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+            pattern: ^[a-zA-Z0-9_-]+$
+          maxItems: 100000
+      description: POST adds unique IDs, PATCH requires the complete permutation, DELETE removes the listed IDs.
+        Repeated operationId must keep the same payload.
+    QueueEntry:
+      type: object
+      required:
+      - entryId
+      - trackId
+      properties:
+        entryId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        trackId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+    PlaybackHeader:
+      type: object
+      required:
+      - currentEntryId
+      - positionMs
+      - repeat
+      - shuffle
+      properties:
+        currentEntryId:
+          type:
+          - string
+          - 'null'
+        positionMs:
+          type: number
+          minimum: 0
+        repeat:
+          type: string
+          enum:
+          - 'off'
+          - all
+          - one
+        shuffle:
+          type: boolean
+      description: currentEntryId must identify a queue entry, or be null for an empty queue. Playback restoration/import
+        is paused on the client.
+    PlaybackState:
+      allOf:
+      - $ref: '#/components/schemas/PlaybackHeader'
+      - type: object
+        required:
+        - queue
+        properties:
+          queue:
+            type: array
+            items:
+              $ref: '#/components/schemas/QueueEntry'
+            maxItems: 100000
+    DevicePlayback:
+      type: object
+      required:
+      - deviceId
+      - name
+      - revision
+      - state
+      properties:
+        deviceId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        name:
+          type: string
+        revision:
+          type: integer
+          minimum: 0
+        state:
+          $ref: '#/components/schemas/PlaybackState'
+    DeviceSummary:
+      type: object
+      required: [deviceId, name, revision, entryCount]
+      properties:
+        deviceId:
+          type: string
+        name:
+          type: string
+        revision:
+          type: integer
+          minimum: 0
+        entryCount:
+          type: integer
+          minimum: 0
+    Devices:
+      type: object
+      required:
+      - devices
+      properties:
+        devices:
+          type: array
+          items:
+            oneOf:
+            - $ref: '#/components/schemas/DevicePlayback'
+            - $ref: '#/components/schemas/DeviceSummary'
+    RevisionResult:
+      type: object
+      required:
+      - revision
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+    PlaybackWrite:
+      type: object
+      required:
+      - operationId
+      - baseRevision
+      - state
+      properties:
+        operationId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        baseRevision:
+          type: integer
+          minimum: 0
+        state:
+          $ref: '#/components/schemas/PlaybackState'
+    PlaybackCheckpoint:
+      type: object
+      required:
+      - operationId
+      - baseRevision
+      - state
+      properties:
+        operationId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        baseRevision:
+          type: integer
+          minimum: 0
+        state:
+          $ref: '#/components/schemas/PlaybackHeader'
+    UploadRequest:
+      type: object
+      required:
+      - deviceId
+      - operationId
+      - baseRevision
+      - state
+      - totalChunks
+      - totalEntries
+      properties:
+        deviceId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        operationId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        baseRevision:
+          type: integer
+          minimum: 0
+        state:
+          $ref: '#/components/schemas/PlaybackHeader'
+        totalChunks:
+          type: integer
+          minimum: 1
+          maximum: 200
+        totalEntries:
+          type: integer
+          minimum: 0
+          maximum: 100000
+    UploadResult:
+      type: object
+      required:
+      - uploadId
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+    ChunkRequest:
+      type: object
+      required:
+      - entries
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntry'
+          maxItems: 100000
+    ChunkResult:
+      type: object
+      required:
+      - ok
+      properties:
+        ok:
+          const: true
+    Capabilities:
+      type: object
+      required:
+      - serverInstanceId
+      - apiVersion
+      - minClientVersion
+      - configured
+      - features
+      - limits
+      properties:
+        serverInstanceId:
+          type: string
+          format: uuid
+        apiVersion:
+          type: integer
+          minimum: 1
+        minClientVersion:
+          type: string
+        configured:
+          type: boolean
+        features:
+          type: object
+          required:
+          - mutations
+          - contextSnapshots
+          - devicePlayback
+          - contentValidators
+          - offlineManifests
+          - sync
+          - pagedSummaries
+          - artwork
+          properties:
+            mutations:
+              type: boolean
+            contextSnapshots:
+              type: boolean
+            devicePlayback:
+              type: boolean
+            contentValidators:
+              type: boolean
+            offlineManifests:
+              type: boolean
+            sync:
+              type: boolean
+            pagedSummaries:
+              type: boolean
+            artwork:
+              type: boolean
+        limits:
+          type: object
+          required:
+          - pageSize
+          - queueEntries
+          properties:
+            pageSize:
+              type: integer
+              minimum: 1
+              maximum: 200
+            queueEntries:
+              type: integer
+              minimum: 1
+              maximum: 100000
+    ResourceDescriptor:
+      type: object
+      required:
+      - contentRevision
+      - sha256
+      - sizeBytes
+      - mimeType
+      properties:
+        contentRevision:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        sizeBytes:
+          type: integer
+          minimum: 0
+        mimeType:
+          type: string
+    ManifestEntry:
+      allOf:
+      - $ref: '#/components/schemas/ContextEntry'
+      - oneOf:
+        - $ref: '#/components/schemas/ResourceDescriptor'
+        - type: object
+          required:
+          - error
+          properties:
+            error:
+              type: string
+            details:
+              type: object
+    Manifest:
+      type: object
+      required:
+      - manifestId
+      - snapshotId
+      - contextRevision
+      - status
+      - error
+      - entryCount
+      - uniqueBytes
+      - entries
+      - nextCursor
+      properties:
+        manifestId:
+          type: string
+          format: uuid
+        snapshotId:
+          type: string
+          format: uuid
+        contextRevision:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - building
+          - ready
+          - failed
+        error:
+          type:
+          - string
+          - 'null'
+        entryCount:
+          type: integer
+          minimum: 0
+        uniqueBytes:
+          type: integer
+          minimum: 0
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManifestEntry'
+          maxItems: 100
+        nextCursor:
+          type:
+          - string
+          - 'null'
+      description: ready means descriptor generation finished, not that all sources are available or that a client
+        downloaded them. Each entry is a descriptor or an explicit error. uniqueBytes deduplicates available resources.
+    Favorites:
+      type: object
+      required:
+      - revision
+      - trackIds
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        trackIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+            pattern: ^[a-zA-Z0-9_-]+$
+          uniqueItems: true
+    FavoriteWrite:
+      type: object
+      required:
+      - operationId
+      - baseRevision
+      - favorite
+      properties:
+        operationId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        baseRevision:
+          type: integer
+          minimum: 0
+        favorite:
+          type: boolean
+    HistoryEvent:
+      type: object
+      required:
+      - eventId
+      - trackId
+      - eventTime
+      properties:
+        eventId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        trackId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+        eventTime:
+          type: string
+          format: date-time
+    HistoryWrite:
+      type: object
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryEvent'
+          maxItems: 200
+    HistoryResult:
+      type: object
+      required:
+      - acknowledgements
+      properties:
+        acknowledgements:
+          type: array
+          items:
+            type: object
+            required:
+            - eventId
+            - receivedAt
+            properties:
+              eventId:
+                type: string
+              receivedAt:
+                type: string
+                format: date-time
+    AccessRevocation:
+      type: object
+      required:
+      - serverInstanceId
+      - userId
+      - scope
+      - revision
+      - revokedAt
+      - reason
+      properties:
+        serverInstanceId:
+          type: string
+          format: uuid
+        userId:
+          type: integer
+          minimum: 1
+        scope:
+          type: string
+          enum:
+          - session
+          - device
+          - account
+          - tracks
+        deviceId:
+          type: string
+        trackIds:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 1000
+        revision:
+          type: integer
+          minimum: 1
+        revokedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+      allOf:
+      - if:
+          properties:
+            scope:
+              const: device
+        then:
+          required:
+          - deviceId
+      - if:
+          properties:
+            scope:
+              const: tracks
+        then:
+          required:
+          - trackIds
+    Change:
+      type: object
+      required:
+      - sequence
+      - kind
+      - entityId
+      - revision
+      - deleted
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        kind:
+          type: string
+          enum:
+          - collection
+          - favorite
+          - history
+          - metadata
+          - access
+        entityId:
+          type: string
+        revision:
+          type: integer
+          minimum: 0
+        deleted:
+          type: integer
+          enum:
+          - 0
+          - 1
+        details:
+          $ref: '#/components/schemas/AccessRevocation'
+    Changes:
+      type: object
+      required:
+      - changes
+      - cursor
+      - hasMore
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Change'
+          maxItems: 200
+        cursor:
+          type: string
+          pattern: ^[0-9]+$
+        hasMore:
+          type: boolean
+    AuthUser:
+      type: object
+      required:
+      - id
+      - username
+      - isAdmin
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        username:
+          type: string
+        isAdmin:
+          type: boolean
+    AuthStatus:
+      type: object
+      required:
+      - configured
+      - authenticated
+      - user
+      properties:
+        configured:
+          type: boolean
+        authenticated:
+          type: boolean
+        user:
+          anyOf:
+          - $ref: '#/components/schemas/AuthUser'
+          - type: 'null'
+    AuthError:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: string
+paths:
+  /offline/manifests:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - snapshotId
+              properties:
+                snapshotId:
+                  type: string
+      responses:
+        '202':
+          description: Owner-scoped manifest ID and building/ready/failed status. Ready means descriptor construction
+            is finished; entries may individually contain error/details instead of a content descriptor. Unique
+            bytes count only available distinct resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Manifest'
+        '429':
+          description: At most two manifest builders run concurrently.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_offline_manifests
+  /offline/manifests/{id}:
+    get:
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Status and ordered descriptors with contentRevision, SHA-256, sizeBytes, mimeType and frozen
+            track metadata. uniqueBytes deduplicates resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Manifest'
+        '404':
+          description: NOT_FOUND including another user's manifest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_offline_manifests_id
+  /capabilities:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Persistent serverInstanceId, API version, configured flag, feature flags and page/queue limits.
+            No library data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_capabilities
+  /folders:
+    get:
+      parameters:
+      - name: parent
+        in: query
+        schema:
+          type: string
+        description: Opaque folder ID; omit to list roots.
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+        description: Supply on the first request to create a paged snapshot. Omitted with no cursor retains the
+          legacy unpaged development response.
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        description: Opaque cursor bound to user and parent.
+      responses:
+        '200':
+          description: Immediate child folders sorted by name then stable ID. Paged responses include snapshotId,
+            revision, entryCount, folders and nextCursor; snapshots last 24 hours.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderPage'
+        '400':
+          description: INVALID_CURSOR or INVALID_REQUEST.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED; reload the list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or removed parent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_folders
+  /contexts/snapshots:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - type
+              properties:
+                type:
+                  enum:
+                  - folder
+                  - collection
+                  - search
+                  - recent
+                  - queue
+                ref:
+                  type: string
+                query:
+                  type: string
+                  maxLength: 500
+                recursive:
+                  type: boolean
+                  default: false
+                trackIds:
+                  type: array
+                  maxItems: 100000
+                  items:
+                    type: string
+            examples:
+              folder:
+                value:
+                  type: folder
+                  ref: f_opaque
+                  recursive: false
+      responses:
+        '201':
+          description: Immutable snapshotId, revision, entryCount, entries and nextCursor. Entry IDs distinguish
+            duplicates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPage'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: CONTEXT_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_contexts_snapshots
+  /contexts/snapshots/{id}/entries:
+    get:
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      responses:
+        '200':
+          description: Stable ordered page of frozen metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPage'
+        '400':
+          description: INVALID_CURSOR; cursor belongs to a different snapshot or is malformed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND; includes snapshots owned by another user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED; create a new snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_contexts_snapshots_id_entries
+  /collections:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionMutation'
+      responses:
+        '200':
+          description: Collection with revision and echoed clientCollectionId; identical operation retries return
+            the original mapping.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionMutationResult'
+        '409':
+          description: OPERATION_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_collections
+    get:
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+        description: Supply to request immutable paged summaries. Without limit/cursor the legacy development response
+          is retained.
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        description: Opaque owner-scoped summary cursor.
+      responses:
+        '200':
+          description: Current user collection summaries; Favorites first, then name and stable ID. Paged responses
+            include snapshotId, revision, entryCount, collections and nextCursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionSummaries'
+        '400':
+          description: INVALID_CURSOR or INVALID_REQUEST.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Snapshot not found in this scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED; reload the list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_collections
+  /devices:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - deviceId
+              - name
+              properties:
+                deviceId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        '200':
+          description: User-scoped registered device; repeat registration is safe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePlayback'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_devices
+    get:
+      parameters:
+      - in: query
+        name: summary
+        description: Return counts without queue entries; use the playback endpoint for explicit imports.
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Current user's devices and a read-only logical web session (deviceId web). Importing never
+            writes or stops the source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Devices'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_devices
+  /devices/{id}/playback:
+    patch:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybackCheckpoint'
+      responses:
+        '200':
+          description: CAS checkpoint preserving the existing queue; identical retries return original revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevisionResult'
+        '403':
+          description: READ_ONLY_SESSION for the logical web session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: REVISION_CONFLICT with currentRevision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: patch_devices_id_playback
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      responses:
+        '200':
+          description: Device playback with monotonic revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePlayback'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_devices_id_playback
+    put:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybackWrite'
+      responses:
+        '200':
+          description: Committed revision; identical retry returns original response even after subsequent writes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevisionResult'
+        '409':
+          description: REVISION_CONFLICT or OPERATION_REUSED with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: put_devices_id_playback
+  /tracks/{id}/artwork:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+    get:
+      summary: Optional bounded artwork from embedded tags or the music folder
+      description: JPEG, PNG or WebP, at most 2 MiB. Track access guards apply. Missing, oversized or unsupported
+        artwork uses the normal no-content fallback.
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Artwork bytes with a strong SHA-256 ETag and private cache policy.
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '204':
+          description: No usable artwork; show the client fallback.
+        '304':
+          description: Cached artwork is still current.
+        '401':
+          description: Session expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Access revoked in the confirmed scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown track ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_tracks_id_artwork
+    head:
+      responses:
+        '200':
+          description: Same validators and content length without an image body.
+        '204':
+          description: No usable artwork.
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+      operationId: head_tracks_id_artwork
+  /tracks/{id}/content:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: revision
+      in: query
+      schema:
+        type: string
+      description: SHA-256 content revision when known.
+    - name: Range
+      in: header
+      required: false
+      schema:
+        type: string
+    - name: If-Range
+      in: header
+      required: false
+      schema:
+        type: string
+    get:
+      responses:
+        '200':
+          description: Complete audio; strong ETag, Accept-Ranges, Content-Length.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Strong quoted SHA-256 content revision.
+            X-Content-SHA256:
+              schema:
+                type: string
+              description: Unquoted SHA-256 of the complete representation.
+            Accept-Ranges:
+              schema:
+                type: string
+              description: bytes
+            Content-Length:
+              schema:
+                type: string
+              description: Representation or selected range length.
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-cache
+          content:
+            audio/*:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Single byte range, including suffix ranges; Content-Range supplied.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Strong quoted SHA-256 content revision.
+            X-Content-SHA256:
+              schema:
+                type: string
+              description: Unquoted SHA-256 of the complete representation.
+            Accept-Ranges:
+              schema:
+                type: string
+              description: bytes
+            Content-Length:
+              schema:
+                type: string
+              description: Representation or selected range length.
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-cache
+            Content-Range:
+              schema:
+                type: string
+          content:
+            audio/*:
+              schema:
+                type: string
+                format: binary
+        '409':
+          description: CONTENT_CHANGED; source changed while creating its immutable snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: CONTENT_REVISION_GONE; requested revision no longer available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: MEDIA_CACHE_LIMIT; resource exceeds configured server snapshot budget.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: MEDIA_CACHE_BUSY; retry after active streams release cache capacity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '416':
+          description: Unsatisfiable range; Content-Range bytes */size.
+          headers:
+            Content-Range:
+              schema:
+                type: string
+              description: bytes */size
+        '422':
+          description: UNSUPPORTED_TRACK for CUE entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_tracks_id_content
+    head:
+      responses:
+        '200':
+          description: Headers of GET 200, without a body.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Strong quoted SHA-256 content revision.
+            X-Content-SHA256:
+              schema:
+                type: string
+              description: Unquoted SHA-256 of the complete representation.
+            Accept-Ranges:
+              schema:
+                type: string
+              description: bytes
+            Content-Length:
+              schema:
+                type: string
+              description: Representation or selected range length.
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-cache
+        '206':
+          description: Headers of GET 206, without a body.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Strong quoted SHA-256 content revision.
+            X-Content-SHA256:
+              schema:
+                type: string
+              description: Unquoted SHA-256 of the complete representation.
+            Accept-Ranges:
+              schema:
+                type: string
+              description: bytes
+            Content-Length:
+              schema:
+                type: string
+              description: Representation or selected range length.
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-cache
+            Content-Range:
+              schema:
+                type: string
+        '409':
+          description: Headers of GET 409, without a body.
+          headers: {}
+        '410':
+          description: Headers of GET 410, without a body.
+          headers: {}
+        '413':
+          description: Headers of GET 413, without a body.
+          headers: {}
+        '503':
+          description: Headers of GET 503, without a body.
+          headers: {}
+        '416':
+          description: Headers of GET 416, without a body.
+          headers:
+            Content-Range:
+              schema:
+                type: string
+              description: bytes */size
+        '422':
+          description: Headers of GET 422, without a body.
+          headers: {}
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+      operationId: head_tracks_id_content
+  /collections/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    get:
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+        description: Supply to freeze and page entries; omit with no cursor only for the legacy development response.
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        description: Bound to the owner and collection ID.
+      responses:
+        '200':
+          description: Collection with ordered unique tracks. Paged responses freeze the collection header and its
+            numeric revision together with entries, and include snapshotId, entryCount and nextCursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionPage'
+        '400':
+          description: INVALID_CURSOR or INVALID_REQUEST.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: COLLECTION_DELETED or inaccessible collection/snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED; reload the collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_collections_id
+    patch:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionMutation'
+      responses:
+        '200':
+          description: Versioned result; independent absent-track additions may rebase.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionMutationResult'
+        '409':
+          description: REVISION_CONFLICT with currentRevision and current collection; local copy must remain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: SYSTEM_COLLECTION; favorites use their own endpoint.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: COLLECTION_DELETED; never recreate implicitly.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: patch_collections_id
+    delete:
+      summary: Delete a collection without deleting music
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionEdit'
+      responses:
+        '200':
+          description: Idempotent deletion acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionMutationResult'
+        '409':
+          description: REVISION_CONFLICT or OPERATION_REUSED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: SYSTEM_COLLECTION.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: COLLECTION_DELETED or inaccessible collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: delete_collections_id
+  /favorites:
+    get:
+      responses:
+        '200':
+          description: revision and desired trackIds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Favorites'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_favorites
+  /favorites/{trackId}:
+    parameters:
+    - name: trackId
+      in: path
+      required: true
+      schema:
+        type: string
+    put:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteWrite'
+      responses:
+        '200':
+          description: New revision and trackIds; this sets desired state, never toggles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Favorites'
+        '409':
+          description: Conflict includes currentRevision and server favorite state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: put_favorites_trackId
+  /history/events:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoryWrite'
+      responses:
+        '200':
+          description: Per-event acknowledgements with receive time; event IDs remain deduplicated indefinitely.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryResult'
+        '409':
+          description: OPERATION_REUSED with different event payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_history_events
+  /tracks/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+        pattern: ^[a-zA-Z0-9_-]+$
+    get:
+      summary: Current indexed metadata for a track
+      responses:
+        '200':
+          description: Current indexed track metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - track
+                properties:
+                  track:
+                    $ref: '#/components/schemas/Track'
+        '410':
+          description: SOURCE_REMOVED; authorized existing offline bytes remain usable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: ACCESS_REVOKED in the authenticated scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown track identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_tracks_id
+  /admin/access/revocations:
+    post:
+      description: Admin-only explicit revocation. Ordinary source deletion does not invoke this route.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - userId
+              - scope
+              - reason
+              properties:
+                userId:
+                  type: integer
+                scope:
+                  enum:
+                  - device
+                  - account
+                  - tracks
+                reason:
+                  type: string
+                  maxLength: 300
+                deviceId:
+                  type: string
+                  description: Required for device scope.
+                trackIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: string
+                  description: Required for tracks scope.
+      responses:
+        '200':
+          description: Revocation with serverInstanceId, userId, scope, deviceId/trackIds as applicable, monotonic
+            revision, revokedAt and reason.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRevocation'
+        '403':
+          description: Admin access required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_admin_access_revocations
+  /changes:
+    get:
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          default: '0'
+      responses:
+        '200':
+          description: Owner-scoped collection/history changes, global metadata tombstones and access changes with
+            validated details, cursor and hasMore. Journal currently retained without expiry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changes'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_changes
+  /playback/uploads:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+      responses:
+        '200':
+          description: uploadId, scoped to authenticated user and device. Header retries are idempotent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResult'
+        '429':
+          description: At most three unfinished uploads per user and twenty globally.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_playback_uploads
+  /playback/uploads/{id}/chunks/{index}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: index
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+    put:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChunkRequest'
+      responses:
+        '200':
+          description: Identical chunk retries acknowledged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChunkResult'
+        '409':
+          description: CHUNK_CONFLICT for changed bytes/order under the same index.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: LIMIT_EXCEEDED; request body limited to 1 MiB and total declared entries enforced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: UPLOAD_EXPIRED including another owner's upload; inactive uploads expire after 30 minutes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: put_playback_uploads_id_chunks_index
+  /playback/uploads/{id}/commit:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      responses:
+        '200':
+          description: Atomic CAS revision; permanent operation dedup survives staging expiration. Large chunk data
+            released after commit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevisionResult'
+        '409':
+          description: UPLOAD_INCOMPLETE, REVISION_CONFLICT or OPERATION_REUSED; old playback remains intact.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_playback_uploads_id_commit
+  /tracks:
+    get:
+      summary: Tracks in a folder
+      description: First request freezes the complete context for seven days. Subsequent pages retain order and
+        metadata even if the source changes. Folder tracks sort by file name ascending, then stable track ID. Search
+        retains server relevance order; recent retains recency order.
+      parameters:
+      - name: parent
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^[a-zA-Z0-9_-]+$
+      - name: recursive
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Opaque owner/resource/filter-bound cursor. Repeat the same parent/query/recursive values on
+          every page.
+      responses:
+        '200':
+          description: Immutable context page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPage'
+        '400':
+          description: INVALID_REQUEST or INVALID_CURSOR; resource/filter mismatch is rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND, including another owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED; start a new context.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_tracks
+  /search:
+    get:
+      summary: Server-wide search context
+      description: First request freezes the complete context for seven days. Subsequent pages retain order and
+        metadata even if the source changes. Folder tracks sort by file name ascending, then stable track ID. Search
+        retains server relevance order; recent retains recency order.
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 500
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Opaque owner/resource/filter-bound cursor. Repeat the same parent/query/recursive values on
+          every page.
+      responses:
+        '200':
+          description: Immutable context page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPage'
+        '400':
+          description: INVALID_REQUEST or INVALID_CURSOR; resource/filter mismatch is rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND, including another owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED; start a new context.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_search
+  /recent:
+    get:
+      summary: Recently played context
+      description: First request freezes the complete context for seven days. Subsequent pages retain order and
+        metadata even if the source changes. Folder tracks sort by file name ascending, then stable track ID. Search
+        retains server relevance order; recent retains recency order.
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Opaque owner/resource/filter-bound cursor. Repeat the same parent/query/recursive values on
+          every page.
+      responses:
+        '200':
+          description: Immutable context page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPage'
+        '400':
+          description: INVALID_REQUEST or INVALID_CURSOR; resource/filter mismatch is rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND, including another owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: SNAPSHOT_EXPIRED; start a new context.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated access restriction; only a validated ACCESS_REVOKED envelope proves a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_recent
+  /collections/{id}/entries:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    post:
+      summary: Add unique tracks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionEdit'
+      responses:
+        '200':
+          description: Updated collection; exact operation retries return the original result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionMutationResult'
+        '400':
+          description: INVALID_REQUEST; reorder must include the complete permutation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: SYSTEM_COLLECTION.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: COLLECTION_DELETED or TRACK_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: REVISION_CONFLICT or OPERATION_REUSED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: post_collections_id_entries
+    patch:
+      summary: Replace the complete entry order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionEdit'
+      responses:
+        '200':
+          description: Updated collection; exact operation retries return the original result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionMutationResult'
+        '400':
+          description: INVALID_REQUEST; reorder must include the complete permutation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: SYSTEM_COLLECTION.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: COLLECTION_DELETED or TRACK_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: REVISION_CONFLICT or OPERATION_REUSED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: patch_collections_id_entries
+    delete:
+      summary: Remove the specified tracks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionEdit'
+      responses:
+        '200':
+          description: Updated collection; exact operation retries return the original result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionMutationResult'
+        '400':
+          description: INVALID_REQUEST; reorder must include the complete permutation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: SYSTEM_COLLECTION.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: COLLECTION_DELETED or TRACK_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: REVISION_CONFLICT or OPERATION_REUSED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: SESSION_EXPIRED; sign in again without deleting authorized offline resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Versioned API error; retryable describes server retry policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: delete_collections_id_entries
+  /auth/status:
+    servers:
+    - url: /api
+    get:
+      security: []
+      responses:
+        '200':
+          description: Current authentication state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatus'
+      operationId: get_auth_status
+  /auth/login:
+    servers:
+    - url: /api
+    post:
+      security: []
+      responses:
+        '200':
+          description: Current authentication state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatus'
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: HttpOnly shumi_session cookie; store as a credential and do not follow cross-origin redirects.
+        '400':
+          description: Invalid input, credentials, or server not yet configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthError'
+        '401':
+          description: Invalid input, credentials, or server not yet configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthError'
+        '503':
+          description: Invalid input, credentials, or server not yet configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      operationId: post_auth_login
+  /auth/logout:
+    servers:
+    - url: /api
+    post:
+      security: []
+      responses:
+        '200':
+          description: Current authentication state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatus'
+      operationId: post_auth_logout

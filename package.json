@@ -1,0 +1,35 @@
+{
+  "name": "shumi",
+  "version": "1.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Self-hosted music player with a web UI",
+  "bin": {
+    "shumi": "./apps/server/dist/cli.js"
+  },
+  "workspaces": [
+    "apps/*",
+    "shared"
+  ],
+  "scripts": {
+    "build": "yarn workspace @shumi/shared build && yarn workspace @shumi/web build && yarn workspace @shumi/server build",
+    "start": "yarn build && node apps/server/dist/cli.js",
+    "dev": "concurrently \"yarn dev:server\" \"yarn dev:web\"",
+    "dev:server": "yarn workspace @shumi/server dev",
+    "dev:web": "yarn workspace @shumi/web dev",
+    "reset:admin-password": "node --no-warnings --experimental-sqlite scripts/reset-admin-password.cjs",
+    "lint": "yarn workspace @shumi/shared lint && yarn workspace @shumi/web lint && yarn workspace @shumi/server lint",
+    "test": "yarn workspace @shumi/server test",
+    "typecheck": "yarn workspace @shumi/shared typecheck && yarn workspace @shumi/web typecheck && yarn workspace @shumi/server typecheck"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "yarn@1.22.22",
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "yaml": "^2.0.0",
+    "ajv": "^8.12.0",
+    "ajv-formats": "^3.0.1"
+  }
+}

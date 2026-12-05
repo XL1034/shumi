@@ -1,0 +1,16 @@
+:root {
+  --shumi-orange: #CA742C;
+  --shumi-brown: #2F2218;
+  --shumi-cream: #F7F1E7;
+  --shumi-muted: #B9AA98;
+}
+
+.shumi-brand {
+  color: var(--shumi-brown);
+  background: var(--shumi-cream);
+}
+
+/* Recommended UI typography. Font files are intentionally not bundled. */
+.shumi-ui {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}

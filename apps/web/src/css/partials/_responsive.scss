@@ -1,0 +1,73 @@
+@media (max-width: 1200px) {
+  .app-shell__frame {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .shell-panel--queue {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  :root {
+    --app-shell-gap: 10px;
+    --player-bar-height: 132px;
+  }
+
+  .app-shell {
+    padding: var(--app-shell-gap);
+    padding-bottom: var(--player-bar-height);
+  }
+
+  .app-shell__frame {
+    grid-template-columns: 1fr;
+    height: calc(100dvh - var(--player-bar-height) - (var(--app-shell-gap) * 2));
+  }
+
+  .shell-panel--left {
+    display: none;
+  }
+
+  .playback-bar {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'current'
+      'center'
+      'side'
+      'timeline';
+  }
+
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .context-hero {
+    --context-hero-cover-size: 140px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .context-hero__title {
+    font-size: 28px;
+  }
+
+  .track-row {
+    grid-template-columns: 56px minmax(0, 1fr) auto auto;
+  }
+
+  .track-row--ranked {
+    grid-template-columns: 28px 56px minmax(0, 1fr) auto auto;
+  }
+
+  .track-row--reorderable {
+    grid-template-columns: 20px 56px minmax(0, 1fr) auto auto;
+  }
+
+  .track-row--ranked.track-row--reorderable {
+    grid-template-columns: 20px 28px 56px minmax(0, 1fr) auto auto;
+  }
+
+  .track-row__bars {
+    display: none;
+  }
+}
