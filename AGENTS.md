@@ -159,7 +159,7 @@ Do not require users to run separate frontend and backend processes in productio
 
 The canonical repository is `XL1034/shumi` and the image is `ghcr.io/xl1034/shumi`. Keep Compose on the stable `latest` channel by default and preserve the `SHUMI_IMAGE` override. The `ci` branch publishes `dev`, and `main` publishes `edge`. Stable version tags publish a version, `latest` and a GitHub Release. Release candidates publish only their versioned image. Pull requests run verification without publishing.
 
-Keep registry and release credentials out of verification jobs. Publish the exact image archive that passed smoke testing and scanning. Keep a version heading in CHANGELOG.md for each stable tag. See [distribution](docs/distribution/README.md).
+Keep registry and release credentials out of verification jobs. Publish the exact image archive that passed smoke testing and scanning. Keep a version heading in CHANGELOG.md for each stable tag.
 
 ## UX Guidance
 

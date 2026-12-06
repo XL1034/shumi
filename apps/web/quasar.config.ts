@@ -45,6 +45,9 @@ export default defineConfig((ctx) => {
       },
       vueRouterMode: 'history',
       distDir: '../../dist/apps/web',
+      extendViteConf(config) {
+        config.esbuild = { ...config.esbuild, legalComments: 'inline' };
+      },
       vitePlugins: [
         [
           '@intlify/unplugin-vue-i18n/vite',

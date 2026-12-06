@@ -14,7 +14,7 @@ docker compose up -d
 
 Set `MUSIC_DIR` to your own directory. UID 1000 needs read access to music and traversal access to its directories. Open `http://localhost:1034`, create your administrator account and open Folders to play a track. Complete initial setup before allowing access from an untrusted network.
 
-Compose pulls `ghcr.io/xl1034/shumi:latest` by default. To pin 1.1.0, use the Compose file from the [v1.1.0 release](https://github.com/XL1034/shumi/releases/tag/v1.1.0) and add `SHUMI_IMAGE=ghcr.io/xl1034/shumi:1.1.0` to your `.env`. For a local source build, run `docker build -t shumi:local .` and set `SHUMI_IMAGE=shumi:local`. [Source repository](https://github.com/XL1034/shumi) · [Container package](https://github.com/XL1034/shumi/pkgs/container/shumi) · [Distribution and release channels](docs/distribution/README.md)
+Compose pulls `ghcr.io/xl1034/shumi:latest` by default. To pin 1.1.1, use the Compose file from the [v1.1.1 release](https://github.com/XL1034/shumi/releases/tag/v1.1.1) and add `SHUMI_IMAGE=ghcr.io/xl1034/shumi:1.1.1` to your `.env`. For a local source build, run `docker build -t shumi:local .` and set `SHUMI_IMAGE=shumi:local`. [Source repository](https://github.com/XL1034/shumi) · [Container package](https://github.com/XL1034/shumi/pkgs/container/shumi)
 
 For backups, run `docker compose stop`, archive the entire shumi-data volume and run `docker compose start`. To upgrade, replace compose.yaml in the same directory, run `docker compose pull` and then `docker compose up -d`. Keep the named volume when recreating the service.
 
@@ -24,7 +24,7 @@ The default music bind is read-only. To edit tags, explicitly allow writes on th
 
 For remote access terminate HTTPS at a reverse proxy. With Compose and a host-local proxy, publish `127.0.0.1:1034:1034` and forward to that port; keep the server listening on the container interface. Linux amd64 was tested with one CPU and a 768 MiB container limit. Large single-folder responses also consume browser memory. These measurements cover the tested personal-library workloads.
 
-Third-party notices are available at [THIRD-PARTY-NOTICES.txt](apps/web/public/THIRD-PARTY-NOTICES.txt) and at `/THIRD-PARTY-NOTICES.txt` on the running server. Source locations and the written GPLv2 offer are in [THIRD-PARTY-SOURCES.md](THIRD-PARTY-SOURCES.md). The production image runs Google Distroless Node.js 24 on Debian 13 as UID/GID 1000:1000. Bookworm is used only for dependency installation and builds. Review each pinned base independently and rebuild, scan and test before updating its digest.
+The production image runs Google Distroless Node.js 24 on Debian 13 as UID/GID 1000:1000. Bookworm is used only for dependency installation and builds. Review each pinned base independently and rebuild, scan and test before updating its digest.
 
 `shumi` is a player-first app for personal music folders. It is designed around fast playback from the place you are already browsing: folders, collections, search results, recent history, or the queue itself.
 
@@ -83,7 +83,7 @@ Important backend areas:
 - `apps/server/src/server/media.ts` - stream and artwork responses
 - `apps/server/src/mobile` - additive mobile context, manifest, media and device-session API
 
-Shumi 1.1.0 ships the server, web player, Docker image and Compose configuration. The mobile API is available on the same server with existing accounts and requires no activation. The Android app is in development and will be released separately; the server release contains no APK.
+Shumi 1.1.1 ships the server, web player, Docker image and Compose configuration. The mobile API is available on the same server with existing accounts and requires no activation. The Android app is in development and will be released separately; the server release contains no APK.
 
 ## Requirements
 
@@ -156,4 +156,4 @@ There is no required `ffmpeg` or transcoder dependency. If transcoding is added 
 
 ## License
 
-Original Shumi Server, Web and shared code is distributed under the [MIT License](LICENSE). Third-party software, fonts, icons, visualizers and demo audio retain their respective licenses. See [notices](apps/web/public/THIRD-PARTY-NOTICES.txt), [corresponding sources](THIRD-PARTY-SOURCES.md), [brand asset notes](assets/brand/shumi/LICENSE-NOTES.md) and [demo attribution](assets/demo/LICENSE.md). The MIT grant covers project code; branding and artwork are separate assets.
+Original Shumi Server, Web and shared code is distributed under the [MIT License](LICENSE). Third-party software, fonts, icons, visualizers and demo audio retain their respective licenses. See [brand asset notes](assets/brand/shumi/LICENSE-NOTES.md) and [demo attribution](assets/demo/LICENSE.md). The MIT grant covers project code; branding and artwork are separate assets. To read the source offer for a downloaded image, run `docker image inspect --format '{{index .Config.Labels "ru.shumi.gplv2-offer"}}' IMAGE` using its local tag or digest.
