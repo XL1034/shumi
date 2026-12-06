@@ -60,9 +60,7 @@ jobs:
           docker run --rm --tmpfs /tmp:mode=1777 -e HOME=/tmp --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/image.tar:/image.tar:ro" anchore/syft:v1.55.0 \
             docker-archive:/image.tar --source-name "$IMAGE" --source-version "$VERSION" \
             -o cyclonedx-json > "release/shumi-$VERSION-linux-amd64.cdx.json"
-          cp compose.yaml LICENSE THIRD-PARTY-SOURCES.md apps/web/public/THIRD-PARTY-NOTICES.txt \
-            docs/distribution/debian-sources.tsv apps/web/public/third-party/*.tar.gz release/
-          cp assets/demo/LICENSE.md release/demo-audio-LICENSE.md
+          cp compose.yaml release/
           awk -v heading="## $VERSION" '/^## / { if (found) exit; found=($0 == heading); next } found' \
             CHANGELOG.md > release/notes.md
           grep -q '[^[:space:]]' release/notes.md

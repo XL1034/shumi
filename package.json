@@ -1,6 +1,6 @@
 {
   "name": "shumi",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "private": true,
   "description": "Self-hosted music player with a web UI",

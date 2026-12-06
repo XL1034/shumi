@@ -18,8 +18,10 @@ COPY --from=runtime-directories --chown=1000:1000 /runtime-root/ /
 WORKDIR /app
 ENV NODE_ENV=production SHUMI_DATA_DIR=/data SHUMI_MUSIC_ROOTS=/music
 COPY --from=dependencies /app/ ./
-COPY LICENSE CHANGELOG.md THIRD-PARTY-SOURCES.md ./
-COPY docs/distribution/debian-sources.tsv ./docs/distribution/
+COPY LICENSE CHANGELOG.md ./
+COPY apps/server/licenses/abstract-logging-MIT.txt ./apps/server/licenses/
+LABEL ru.shumi.corresponding-source="Debian sources: https://snapshot.debian.org/package/<source-package>/<source-version>/ (use the versions in /var/lib/dpkg/status.d). Node.js: https://nodejs.org/dist/v24.23.0/node-v24.23.0.tar.xz." \
+      ru.shumi.gplv2-offer="Any third party may request the complete machine-readable corresponding source for GPLv2 section 3(b) components of this image, including changes, interface definitions and build and installation scripts, under GPLv2 sections 1 and 2. Contact admin@shumi-player.ru. Electronic delivery is free. Physical media are available at the actual cost of distribution. This offer is valid throughout distribution and for at least three years after the last binary copy is distributed."
 COPY assets/demo/ ./assets/demo/
 COPY --from=build /app/shared/dist ./shared/dist
 COPY --from=build /app/apps/server/dist ./apps/server/dist
